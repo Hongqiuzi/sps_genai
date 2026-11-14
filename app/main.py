@@ -10,8 +10,8 @@ import torch
 
 from app.bigram_model import BigramModel
 from app.cnn_model import CLASSES, image_transform, load_classifier
-from helper_lib.generator import generate_samples
-from helper_lib.model import load_generator
+from helper_lib.generator import generate_samples, generate_energy_images, generate_diffusion_images
+from helper_lib.model import load_generator, load_energy, load_diffusion
 
 app = FastAPI()
 
@@ -110,3 +110,28 @@ def generate_image(num_samples: int = Query(default=10, ge=1, le=16),
     output = BytesIO()
     image.save(output, format="PNG")
     return Response(content=output.getvalue(), media_type="image/png")
+
+
+def advanced_image_response(loader, generator, num_samples, seed):
+    try:
+        model = loader()
+        image = generator(model, num_samples=num_samples, seed=seed)
+    except (OSError, RuntimeError, ValueError, EOFError, pickle.UnpicklingError) as exc:
+        raise HTTPException(status_code=503, detail="The trained weights are unavailable. Run train_assignment4.py first.") from exc
+    output = BytesIO()
+    image.save(output, format="PNG")
+    return Response(content=output.getvalue(), media_type="image/png")
+
+
+@app.get("/generate-energy", response_class=Response,
+         responses={200: {"content": {"image/png": {}}}})
+def generate_energy(num_samples: int = Query(default=10, ge=1, le=16),
+                    seed: int | None = Query(default=None, ge=0, le=2**63 - 1)):
+    return advanced_image_response(load_energy, generate_energy_images, num_samples, seed)
+
+
+@app.get("/generate-diffusion", response_class=Response,
+         responses={200: {"content": {"image/png": {}}}})
+def generate_diffusion(num_samples: int = Query(default=10, ge=1, le=16),
+                       seed: int | None = Query(default=None, ge=0, le=2**63 - 1)):
+    return advanced_image_response(load_diffusion, generate_diffusion_images, num_samples, seed)

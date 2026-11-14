@@ -14,6 +14,9 @@ on:
       - check_assignment2.py
       - train_gan.py
       - check_assignment3.py
+      - train_assignment4.py
+      - recover_assignment4.py
+      - check_assignment4.py
       - .github/workflows/docker.yml
   workflow_dispatch:
 
@@ -29,10 +32,12 @@ jobs:
         run: docker build -t sps-genai .
       - name: Run container
         run: docker run -d --name sps-genai -p 8000:80 sps-genai
+      - name: Run container without weights
+        run: docker run -d --name sps-genai-no-weights -p 8001:80 --mount type=tmpfs,destination=/app/models sps-genai
       - name: Check API
         run: |
           for i in {1..60}; do
-            if curl -fsS http://localhost:8000/ >/dev/null; then break; fi
+            if curl -fsS http://localhost:8000/ >/dev/null && curl -fsS http://localhost:8001/ >/dev/null; then break; fi
             sleep 2
           done
           python - <<'PY'
@@ -100,6 +105,29 @@ jobs:
               assert error.code == 422
           else:
               raise AssertionError("Invalid sample counts must be rejected")
+
+          for endpoint in ("/generate-energy", "/generate-diffusion"):
+              url = base + endpoint + "?num_samples=4&seed=42"
+              with urllib.request.urlopen(url, timeout=120) as response:
+                  assert response.headers.get_content_type() == "image/png"
+                  png = response.read()
+              assert png[:8] == b"\x89PNG\r\n\x1a\n"
+              assert struct.unpack(">II", png[16:24]) == (70, 70)
+              with urllib.request.urlopen(url, timeout=120) as response:
+                  assert png == response.read()
+              for query in ("num_samples=0", "num_samples=17", "seed=-1"):
+                  try:
+                      urllib.request.urlopen(base + endpoint + "?" + query, timeout=30)
+                  except urllib.error.HTTPError as error:
+                      assert error.code == 422
+                  else:
+                      raise AssertionError("Invalid generation parameters must be rejected")
+              try:
+                  urllib.request.urlopen("http://localhost:8001" + endpoint, timeout=30)
+              except urllib.error.HTTPError as error:
+                  assert error.code == 503
+              else:
+                  raise AssertionError("Missing weights must not be replaced by random weights")
           print("All Docker API checks passed")
           PY
       - name: Show container logs on failure

@@ -1,0 +1,172 @@
+{
+  "model": "diffusion",
+  "data": {
+    "dataset": "CIFAR10",
+    "source_url": "https://www.cs.toronto.edu/~kriz/cifar-10-python.tar.gz",
+    "archive_md5": "c58f30108f718f92721af3b95e74349a",
+    "official_train_examples": 50000,
+    "train_examples": 45000,
+    "validation_examples": 5000,
+    "image_shape": [
+      3,
+      32,
+      32
+    ],
+    "split_seed": 42,
+    "split_indices_sha256": "55ecb6cd4e1eb48274001018b26a797b833f72ae79a02b388e4874497445b43d",
+    "training_channel_mean": [
+      0.4916557112949344,
+      0.48233404786220063,
+      0.446679231175109
+    ],
+    "training_channel_std": [
+      0.2470811575717174,
+      0.24350869346103396,
+      0.2615806621675122
+    ],
+    "labels_used_for_training": false,
+    "augmentation": null
+  },
+  "config": {
+    "batch_size": 64,
+    "optimizer": "AdamW",
+    "learning_rate": 0.001,
+    "weight_decay": 0.0001,
+    "loss": "L1 noise prediction",
+    "ema_decay": 0.8,
+    "schedule": "offset cosine",
+    "min_signal_rate": 0.02,
+    "max_signal_rate": 0.95,
+    "embedding": "32 dimensions, sin then cos, frequencies 1 to 1000",
+    "inference_steps": 100,
+    "seed": 42,
+    "device": "cpu",
+    "torch_version": "2.5.1+cpu",
+    "threads": 8
+  },
+  "requested_epochs": 50,
+  "completed": false,
+  "history": [
+    {
+      "epoch": 1,
+      "train": {
+        "noise_l1": 0.23749690432018705
+      },
+      "validation": {
+        "noise_l1": 0.18510206431150436
+      },
+      "seconds": 417.42,
+      "train_examples": 45000,
+      "optimizer_updates": 704
+    },
+    {
+      "epoch": 2,
+      "train": {
+        "noise_l1": 0.17828923161559634
+      },
+      "validation": {
+        "noise_l1": 0.17545401629209517
+      },
+      "seconds": 414.09,
+      "train_examples": 45000,
+      "optimizer_updates": 704
+    },
+    {
+      "epoch": 3,
+      "train": {
+        "noise_l1": 0.17268113346364763
+      },
+      "validation": {
+        "noise_l1": 0.1719546031475067
+      },
+      "seconds": 425.38,
+      "train_examples": 45000,
+      "optimizer_updates": 704
+    },
+    {
+      "epoch": 4,
+      "train": {
+        "noise_l1": 0.16973405264483557
+      },
+      "validation": {
+        "noise_l1": 0.17003642249107362
+      },
+      "seconds": 427.8,
+      "train_examples": 45000,
+      "optimizer_updates": 704
+    },
+    {
+      "epoch": 5,
+      "train": {
+        "noise_l1": 0.16756649261845483
+      },
+      "validation": {
+        "noise_l1": 0.16844885444641114
+      },
+      "seconds": 408.3,
+      "train_examples": 45000,
+      "optimizer_updates": 704
+    },
+    {
+      "epoch": 6,
+      "train": {
+        "noise_l1": 42285.842826857144
+      },
+      "validation": {
+        "noise_l1": 2938.13832265625
+      },
+      "seconds": 425.92,
+      "train_examples": 45000,
+      "optimizer_updates": 704
+    },
+    {
+      "epoch": 7,
+      "train": {
+        "noise_l1": 117.97359169379341
+      },
+      "validation": {
+        "noise_l1": 11.262103327178956
+      },
+      "seconds": 439.22,
+      "train_examples": 45000,
+      "optimizer_updates": 704
+    },
+    {
+      "epoch": 8,
+      "train": {
+        "noise_l1": 9.899181021033392
+      },
+      "validation": {
+        "noise_l1": 6.400587895202637
+      },
+      "seconds": 444.56,
+      "train_examples": 45000,
+      "optimizer_updates": 704
+    },
+    {
+      "epoch": 9,
+      "train": {
+        "noise_l1": 5.33010441992018
+      },
+      "validation": {
+        "noise_l1": 3.1475092290878295
+      },
+      "seconds": 425.89,
+      "train_examples": 45000,
+      "optimizer_updates": 704
+    },
+    {
+      "epoch": 10,
+      "train": {
+        "noise_l1": 2.560826439200507
+      },
+      "validation": {
+        "noise_l1": 1.8895033031463624
+      },
+      "seconds": 425.01,
+      "train_examples": 45000,
+      "optimizer_updates": 704
+    }
+  ],
+  "selected_epoch": 5
+}

@@ -3,6 +3,7 @@ FROM python:3.12-slim
 
 COPY --from=uv /uv /uvx /bin/
 ENV UV_NO_CACHE=1 UV_PYTHON_DOWNLOADS=0
+ENV OMP_NUM_THREADS=4 MKL_NUM_THREADS=4
 
 WORKDIR /app
 COPY pyproject.toml uv.lock ./

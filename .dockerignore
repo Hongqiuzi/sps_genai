@@ -8,3 +8,5 @@ data
 .pip-cache
 *.tmp
 training_run.log
+runs
+assignment4_training.log
