@@ -55,9 +55,10 @@ def langevin_sample(model, images, steps=60, step_size=10.0, noise_std=0.005, rn
 def generate_energy_images(model, num_samples=10, seed=None, steps=None, noise_std=None):
     if not 1 <= num_samples <= 16:
         raise ValueError("num_samples must be between 1 and 16")
-    rng = torch.Generator()
+    device = next(model.parameters()).device
+    rng = torch.Generator(device=device)
     rng.seed() if seed is None else rng.manual_seed(seed)
-    images = torch.rand(num_samples, 3, 32, 32, generator=rng) * 2 - 1
+    images = torch.rand(num_samples, 3, 32, 32, generator=rng, device=device) * 2 - 1
     config = getattr(model, "sampling_config", {})
     steps = config.get("inference_steps", 256) if steps is None else steps
     noise_std = config.get("inference_noise_std", 0.005) if noise_std is None else noise_std
@@ -71,7 +72,7 @@ def generate_energy_images(model, num_samples=10, seed=None, steps=None, noise_s
     images = langevin_sample(model, images, steps=steps, step_size=step_size, noise_std=noise_std, rng=rng)
     if not torch.isfinite(images).all():
         raise RuntimeError("Energy sampling produced non-finite pixels.")
-    grid = make_grid((images + 1) / 2, nrow=ceil(sqrt(num_samples)), padding=2)
+    grid = make_grid(((images + 1) / 2).cpu(), nrow=ceil(sqrt(num_samples)), padding=2)
     return to_pil_image(grid)
 
 

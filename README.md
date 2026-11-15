@@ -101,43 +101,42 @@ curl.exe "http://127.0.0.1:8000/generate-image?num_samples=10&seed=42" --output 
 
 ## Assignment 4: Energy and diffusion models
 
-Both models use the original **32 x 32 RGB CIFAR-10** images. I split the official 50,000-image training set into 45,000 training and 5,000 validation images with seed 42. The separate 10,000-image test set is evaluated after checkpoint selection. Labels are not used. Torchvision checks the CIFAR-10 files against its checksums. There are no pretrained weights, resizing, cropping or flipping. As in Practical 1, EBM training adds Gaussian pixel noise with standard deviation 0.005 to real images.
+I used the original 32 x 32 RGB CIFAR-10 images, downloaded and checksum-verified by torchvision. With seed 42, the official 50,000 training images were split into 45,000 training and 5,000 validation images. Labels were unused, with no resizing, cropping or flipping. EBM training adds small Gaussian noise (standard deviation 0.005) to real images, following Practical 1. The 10,000 test images were evaluated after checkpoint selection.
 
-### Models and training
+### Models and recorded training
 
-The original energy network follows Module 8 Practical 1 with three input channels and widths 16/32/64/64. A wider candidate uses 32/64/128/128 with the same four convolution blocks, Swish activations and a 64-unit linear hidden layer. Images are scaled to [-1, 1]. The objective is `mean(E(real)) - mean(E(fake)) + 0.1 * (mean(E(real)^2) + mean(E(fake)^2))`. Adam uses learning rate 0.0001, betas (0, 0.999), and batch size 128. The wider run uses 120 negative-sampling steps, step size 10, noise standard deviation 0.005, input-gradient clipping at 0.03, an 8,192-image replay buffer and 5% fresh starts. Parameter gradient norm is clipped to 0.1. Final EBM selection is still in progress; the wider run is being extended to at most 20 epochs.
+The energy model uses the Module 8 Practical 1 CNN with three input channels, widths 32/64/128/128, Swish activations and linear layers 512/64/1. Pixels are scaled to [-1, 1]. The loss is mean(E(real)) - mean(E(fake)) + 0.1 * (mean(E(real)^2) + mean(E(fake)^2)). Adam uses learning rate 0.0001, betas (0, 0.999) and batch size 128. Negative sampling uses 120 Langevin steps, step size 10, noise standard deviation 0.005, an 8,192-image replay buffer and 5% fresh starts. Input gradients are clipped to 0.03 and parameter gradient norm to 0.1. Sampling uses autograd.grad with respect to images and does not update model weights.
 
-During sampling, `torch.autograd.grad` computes derivatives with respect to input images. The images are updated and detached between steps. Parameter gradient tracking is temporarily disabled and then restored. The sampler does not update model weights. API generation starts from fresh uniform noise and uses the checkpoint's sampling settings. It does not return stored training or replay-buffer images.
+The diffusion model retains the unconditional Practical 2 residual UNet: widths 32/64/96, a 128-channel bottleneck, two residual blocks per level, average-pooling downsampling and bilinear upsampling with skip connections. Its bottleneck is 4 x 4 for CIFAR-10. It embeds noise variance with 32 sinusoidal dimensions and frequencies from 1 to 1000. The offset-cosine schedule has signal rates 0.95 to 0.02, L1 noise-prediction loss and EMA decay 0.8. Normalization uses training-only channel means and population standard deviations.
 
-The diffusion model follows the unconditional pipeline in Module 8 Practical 2: residual UNet widths 32/64/96, a 128-channel bottleneck, two residual blocks per level, average-pooling downsampling, and bilinear upsampling with skip connections. Its bottleneck is 4 x 4. A 32-dimensional sinusoidal embedding of noise variance uses frequencies 1 to 1000. The model retains the offset-cosine schedule (signal rates 0.95 to 0.02), L1 noise-prediction loss and EMA decay 0.8. After the initial run became unstable after epoch 5, I restored that checkpoint, reset AdamW with learning rate 0.0001 and weight decay 0.0001, and clipped gradient norm to 1.0.
+The initial diffusion run diverged after epoch 5. I restored epoch 5, reset AdamW, lowered its learning rate from 0.001 to 0.0001 and clipped gradient norm to 1.0. The recovery phase completed 5 epochs; I selected recovery epoch 5. Failed epochs 6-10 are preserved separately. Validation uses fixed noise/times (seed 1234); it does not use test data. The selected test L1 is 0.16317.
 
-The selected diffusion model contains five initial epochs and five recovery epochs, with batch size 64 and seed 42. Failed initial epochs 6-10 are preserved separately. Normalization uses training-only channel means and population standard deviations. Validation uses fixed noise and times (seed 1234); the lowest validation L1 selects the EMA checkpoint. The selected held-out test L1 is 0.16317. EBM energy values and diffusion noise-prediction loss are diagnostics, not image-quality scores. Complete grids must also be reviewed.
+The EBM completed 20 epochs in the retained training stages, and its selected checkpoint is epoch 20. Its test mean energies are 0.00247 on real images and 3.31139 on uniform noise. Energy values and noise-prediction loss do not measure visual realism. Complete generated grids, including seeds 7 and 123 checked after development, are in assets/. Observations: The EBM captures varied colors and local textures, but its images remain noisy and do not reliably form recognizable CIFAR-10 objects. Diffusion produces more coherent shapes and backgrounds, although fine details remain blurred. I selected recovery epoch 5, which had the lowest validation L1 in the five-epoch recovery run. Across the four complete grids, the diffusion model produces varied colors, backgrounds and coarse object shapes. Fine details remain blurred, and individual categories are not always recognizable. I did not find a grid-wide collapse to one repeated image.
+
+### Run and retrain
+
+The included weights run directly with the Docker commands above. No dataset download or training is needed for inference. To train new models from random initialization with the final architecture and stable settings:
 
 ```powershell
-uv run python train_assignment4.py --run-dir runs/fresh
+uv run python train_assignment4.py --energy-width 32 --sampling-steps 120 --energy-epochs 20 --diffusion-epochs 10 --run-dir runs/fresh
 ```
 
-The script trains EBM and diffusion sequentially on CPU with eight threads by default. It saves an atomic checkpoint after each epoch in `runs/assignment4/`, including optimizer, random-generator state and the EBM replay buffer. Re-running the same command resumes at the next epoch. The results files record actual epochs, settings, data split, measured losses and checkpoint hashes. Inference weights go to `models/cifar10_energy.pt` and `models/cifar10_diffusion.pt`. Sample grids use seeds 42 and 2026. Training data, intermediate checkpoints and the local environment are excluded from Git and Docker.
+This starts a new experiment; it does not reconstruct the optimizer trajectory of the earlier recovery run. The local recovery script documents that procedure and requires its original checkpoints. Training history files preserve each experiment's settings and actual losses. Healthy resume checkpoints include optimizer/random state and replay samples. Inspect generated grids before accepting a new model.
 
-### Generate images
+The class helper entry points are get_model("Diffusion"), train_diffusion(model, data_loader, criterion, optimizer, device='cpu', epochs=10), and generate_samples(model, device='cpu', num_samples=10, diffusion_steps=100). This adaptation's training loader supplies uint8 CIFAR-10 batches; normalization happens inside the trainer. Existing GAN calls still work.
+
+### Generate and verify
 
 ```powershell
 curl.exe "http://127.0.0.1:8000/generate-energy?num_samples=10&seed=42" --output energy.png
 curl.exe "http://127.0.0.1:8000/generate-diffusion?num_samples=10&seed=42" --output diffusion.png
-```
-
-Both endpoints return `image/png`. `num_samples` defaults to 10 and must be 1-16. The optional seed is an integer from 0 to 2^63-1. A local random generator makes repeated requests with the same seed reproducible without changing the global training random state. The diffusion endpoint performs 100 deterministic reverse steps, matching the Module 8 helper-library activity's default. It predicts noise at each step and reconstructs the image before undoing normalization.
-
-The PNG keeps each generated image at 32 x 32 and places it in a grid with two-pixel padding; four images produce a 70 x 70 PNG. Invalid parameters return 422. Missing, incompatible or damaged checkpoints return 503. The API loads saved weights and never trains at startup. The existing Dockerfile includes the model directory, so the instructor does not need to download CIFAR-10 or retrain to query the container.
-
-### Verification
-
-```powershell
 uv run python check_assignment4.py
 uv run python check_assignment3.py
 uv run python check_assignment2.py
 ```
 
-The Assignment 4 checker verifies model shapes, the direction of an input-gradient update, unchanged model weights during sampling, finite training updates, checkpoint reload, PNG dimensions, seed behavior and failure responses. `--structural-only` checks the implementation before trained weights are available. The GitHub workflow builds the Docker image, calls all old and new endpoints over HTTP, and checks 503 responses in a second container with an empty model directory. A passing implementation check does not by itself establish image quality.
+Both endpoints return PNG grids with 1-16 images; seed is optional (0 to 2^63-1). Four images produce a 70 x 70 PNG including padding. EBM inference starts from fresh uniform noise and uses 1024 steps with noise standard deviation 0.005; diffusion starts from Gaussian noise and uses 100 deterministic reverse steps. They do not return stored dataset or replay images. Invalid inputs return 422; missing, damaged or numerically unstable weights return 503.
 
-Class sources: [Practical 1](https://courseworks2.columbia.edu/courses/253746/files/28042565?wrap=1), [Practical 2](https://courseworks2.columbia.edu/courses/253746/files/28042604?wrap=1), and [helper-library activity](https://courseworks2.columbia.edu/courses/253746/files/28042563?wrap=1). The original practical uses MNIST for EBM and Flowers102 for diffusion; Assignment 4 specifies CIFAR-10 for both, so the dataset and image shapes are changed here.
+Checks cover shapes, backward passes, input-gradient direction, unchanged weights during sampling, checkpoint reloads, PNG dimensions, seeds and error responses. The GitHub workflow separately builds Docker and queries old and new routes over HTTP. Passing code checks is distinct from reviewing generated images.
+
+Class sources: [Practical 1](https://courseworks2.columbia.edu/courses/253746/files/28042565?wrap=1), [Practical 2](https://courseworks2.columbia.edu/courses/253746/files/28042604?wrap=1), [Practical 3](https://courseworks2.columbia.edu/courses/253746/files/28915258?wrap=1), and [helper-library activity](https://courseworks2.columbia.edu/courses/253746/files/28042563?wrap=1). Assignment 4 specifies CIFAR-10 for both models, overriding the datasets used in the practicals.

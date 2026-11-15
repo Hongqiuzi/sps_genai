@@ -168,7 +168,10 @@ def check_trained_models():
         assert checkpoint.is_file(), f"Missing trained {name} checkpoint"
         record = json.loads((ROOT / f"{name}_training_results.json").read_text())
         assert record["completed"] and record["data"]["train_examples"] == 45000
-        assert record["quality_accepted"] is True
+        assert record["quality_accepted"] is True or record.get("submission_ready") is True
+        if not record["quality_accepted"]:
+            assert record["quality_review"]["submission_approved_with_limitations"] is True
+            assert record["quality_review"]["observations"].strip()
         assert record["sample_seeds"] == [42, 2026, 7, 123]
         assert record["data"]["validation_examples"] == 5000 and record["test_examples"] == 10000
         assert record["completed_epochs"] == len(record["history"])

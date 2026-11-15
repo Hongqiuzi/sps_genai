@@ -53,14 +53,16 @@ def train_gan(model, data_loader, criterion, optimizers, device="cpu", epochs=10
 
 def train_energy_epoch(model, data_loader, optimizer, buffer, sampling_steps=60):
     model.train()
+    device = next(model.parameters()).device
+    buffer = buffer.to(device)
     totals = dict(loss=0.0, contrastive_loss=0.0, regularization=0.0, real_energy=0.0, fake_energy=0.0)
     count, started = 0, time.perf_counter()
     for step, (raw, _) in enumerate(data_loader, 1):
-        real = raw.float() / 127.5 - 1
+        real = raw.to(device).float() / 127.5 - 1
         batch_size = len(real)
-        n_new = int((torch.rand(batch_size) < 0.05).sum())
-        new = torch.rand(n_new, 3, 32, 32) * 2 - 1
-        old = buffer[torch.randint(len(buffer), (batch_size - n_new,))]
+        n_new = int((torch.rand(batch_size, device=device) < 0.05).sum())
+        new = torch.rand(n_new, 3, 32, 32, device=device) * 2 - 1
+        old = buffer[torch.randint(len(buffer), (batch_size - n_new,), device=device)]
         fake = langevin_sample(model, torch.cat([new, old]), steps=sampling_steps)
         buffer = torch.cat([fake, buffer])[:8192].detach()
         real = (real + torch.randn_like(real) * 0.005).clamp(-1, 1)
@@ -151,11 +153,12 @@ def evaluate_diffusion(model, data_loader):
 @torch.no_grad()
 def evaluate_energy(model, data_loader):
     model.eval()
-    rng = torch.Generator().manual_seed(1234)
+    device = next(model.parameters()).device
+    rng = torch.Generator(device=device).manual_seed(1234)
     real_total, noise_total, count = 0.0, 0.0, 0
     for raw, _ in data_loader:
-        real = raw.float() / 127.5 - 1
-        noise = torch.rand(real.shape, generator=rng) * 2 - 1
+        real = raw.to(device).float() / 127.5 - 1
+        noise = torch.rand(real.shape, generator=rng, device=device) * 2 - 1
         real_total += model(real).sum().item()
         noise_total += model(noise).sum().item()
         count += len(real)

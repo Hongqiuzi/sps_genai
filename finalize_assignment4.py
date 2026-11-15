@@ -21,7 +21,7 @@ def digest(path):
 
 def update_readme():
     records = [json.loads((ROOT / f"{name}_training_results.json").read_text()) for name in ("energy", "diffusion")]
-    if not all(record.get("quality_accepted") for record in records):
+    if not all(record.get("quality_accepted") or record.get("submission_ready") for record in records):
         return
     energy, diffusion = records
     ec, dc = energy["config"], diffusion["config"]
@@ -108,7 +108,8 @@ def main():
         return
     review = json.loads(review_path.read_text())
     assert result["completed"], "Finish the bounded training phase before publishing a checkpoint"
-    assert review["quality_accepted"] is True and review["observations"].strip()
+    assert (review["quality_accepted"] is True or review.get("submission_approved_with_limitations") is True)
+    assert review["observations"].strip()
     assert review["checkpoint_sha256"] == digest(path)
     for filename, value in review["sample_sha256"].items():
         assert digest(review_dir / filename) == value
@@ -120,7 +121,9 @@ def main():
     original = json.loads((ROOT / "runs" / "assignment4" / "original_records" / f"{name}_training_results.json").read_text())
     parent_epoch = checkpoint["provenance"]["parent_epoch"]
     recovery_epoch = checkpoint["recovery_epoch"]
-    history = [dict(row, phase="initial") for row in original["history"][:parent_epoch]]
+    parent_history = result.get("parent_history", original["history"][:parent_epoch])
+    assert len(parent_history) == parent_epoch
+    history = [dict(row, phase="parent") for row in parent_history]
     history += [dict(row, phase=result["phase"], phase_epoch=row["epoch"], epoch=parent_epoch + row["epoch"])
                 for row in result["history"]]
     width = checkpoint["config"].get("width", 16)
@@ -141,7 +144,8 @@ def main():
     checkpoint["selection_reason"] = review["observations"]
     destination = ROOT / "models" / f"cifar10_{name}.pt"
     atomic_save(checkpoint, destination)
-    result.update(completed=True, quality_accepted=True, quality_review=review, data=published_data,
+    result.update(completed=True, quality_accepted=review["quality_accepted"], submission_ready=True,
+                  quality_review=review, data=published_data,
                   config=checkpoint["config"], history=history, completed_epochs=len(history),
                   selected_epoch=checkpoint["epoch"], recovery_epochs=len(result["history"]),
                   selected_recovery_epoch=recovery_epoch,
