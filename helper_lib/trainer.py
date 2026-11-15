@@ -85,7 +85,8 @@ def train_energy_epoch(model, data_loader, optimizer, buffer, sampling_steps=60)
     return {key: value / count for key, value in totals.items()}, buffer
 
 
-def train_diffusion_epoch(model, data_loader, optimizer, criterion=None, recent_losses=None):
+def train_diffusion_epoch(model, data_loader, optimizer, criterion=None, recent_losses=None,
+                          guard_loss_spikes=False):
     model.network.train()
     model.ema_network.eval()
     total, count, started = 0.0, 0, time.perf_counter()
@@ -103,7 +104,7 @@ def train_diffusion_epoch(model, data_loader, optimizer, criterion=None, recent_
         if not torch.isfinite(loss):
             raise RuntimeError("Non-finite diffusion loss.")
         threshold = max(1.0, 5 * median(recent_losses)) if recent_losses else 1.0
-        if loss.item() > threshold:
+        if guard_loss_spikes and loss.item() > threshold:
             raise RuntimeError(f"Diffusion loss spike before update: batch={step}, loss={loss.item():.6g}, threshold={threshold:.6g}")
         optimizer.zero_grad(set_to_none=True)
         loss.backward()

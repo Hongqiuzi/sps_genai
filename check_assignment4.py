@@ -106,10 +106,12 @@ def check_structure():
     assert diffusion.network.final.weight.abs().sum() > 0
     assert all(p.grad is None for p in diffusion.ema_network.parameters())
     assert train_diffusion(diffusion, loader, nn.L1Loss(), optimizer, epochs=1) is diffusion
+    scaled_mse = lambda predicted, target: 2 * torch.nn.functional.mse_loss(predicted, target)
+    assert train_diffusion(diffusion, loader, scaled_mse, optimizer, epochs=1) is diffusion
     before_spike = {key: value.clone() for key, value in diffusion.state_dict().items()}
     with patch("helper_lib.trainer.torch.nn.functional.l1_loss", return_value=torch.tensor(2.0)):
         try:
-            train_diffusion_epoch(diffusion, loader, optimizer)
+            train_diffusion_epoch(diffusion, loader, optimizer, guard_loss_spikes=True)
         except RuntimeError as exc:
             assert "before update" in str(exc)
         else:
@@ -146,6 +148,13 @@ def check_structure():
             path.write_bytes(b"broken checkpoint")
             assert client.get(endpoint).status_code == 503
             torch.save({"dataset": "MNIST"}, path)
+            assert client.get(endpoint).status_code == 503
+            torch.save({"dataset": "CIFAR10", "image_shape": [3, 32, 32], "epoch": 1,
+                        "config": "broken configuration", "model_state_dict": {}}, path)
+            assert client.get(endpoint).status_code == 503
+            fixture = EnergyModel() if constant == "ENERGY_CHECKPOINT" else DiffusionModel()
+            torch.save({"dataset": "CIFAR10", "image_shape": [3, 32, 32], "epoch": 1,
+                        "config": {"inference_steps": 0}, "model_state_dict": fixture.state_dict()}, path)
             assert client.get(endpoint).status_code == 503
         loader_fn.cache_clear()
 

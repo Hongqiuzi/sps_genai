@@ -29,7 +29,7 @@ def main():
     parser.add_argument("--width", type=int, choices=[16, 32], default=16)
     parser.add_argument("--threads", type=int, default=8)
     args = parser.parse_args()
-    limit = 15 if args.model == "diffusion" else (6 if args.width == 16 else 10)
+    limit = 15 if args.model == "diffusion" else (6 if args.width == 16 else 20)
     if not 1 <= args.epochs <= limit:
         parser.error(f"epochs must be between 1 and {limit}")
     torch.set_num_threads(args.threads)
@@ -113,7 +113,8 @@ def main():
         print(json.dumps(dict(phase=phase, epoch_started=epoch)), flush=True)
         try:
             if name == "diffusion":
-                metrics = train_diffusion_epoch(model, train_loader, optimizer, recent_losses=recent)
+                metrics = train_diffusion_epoch(model, train_loader, optimizer, recent_losses=recent,
+                                                guard_loss_spikes=True)
                 val = {"noise_l1": evaluate_diffusion(model, val_loader)}
                 if not torch.isfinite(torch.tensor(val["noise_l1"])):
                     raise RuntimeError("Non-finite validation loss")

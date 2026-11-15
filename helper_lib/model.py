@@ -197,7 +197,8 @@ def _load_cifar_checkpoint(path, model):
     if (not isinstance(checkpoint, dict) or checkpoint.get("dataset") != "CIFAR10"
             or checkpoint.get("image_shape") != [3, 32, 32]
             or not isinstance(checkpoint.get("epoch"), int)
-            or checkpoint.get("epoch", 0) < 1):
+            or checkpoint.get("epoch", 0) < 1
+            or not isinstance(checkpoint.get("config", {}), dict)):
         raise ValueError("Invalid CIFAR-10 checkpoint metadata.")
     try:
         if isinstance(model, EnergyModel):

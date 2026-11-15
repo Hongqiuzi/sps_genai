@@ -41,7 +41,7 @@ The bottleneck resolution is **8 x 8**, using the usual padding that makes each 
 
 In a noise-prediction diffusion model, the UNet outputs an estimate of the added noise, epsilon_hat_theta(x_t, t), with the same spatial dimensions and number of channels as x_t. It does not output a class label.
 
-During training, I sample a clean image x_0, a time t and Gaussian noise epsilon. With signal rate s_t and noise rate n_t:
+I sample a clean image x_0, a time t and Gaussian noise epsilon. With signal rate s_t and noise rate n_t:
 
     x_t = s_t * x_0 + n_t * epsilon
 
@@ -106,7 +106,7 @@ By the chain rule, dw/dx = 2 * 3 = **6**. `clone()` preserves the connection to 
 
 The first backward call adds dy1/dx = 2 to x.grad. The second adds dy2/dx = 3 to the existing value, giving **2 + 3 = 5**. PyTorch accumulates gradients rather than replacing them on every backward call.
 
-To obtain only the second derivative, clear the stored gradient before the second call:
+To obtain only the gradient from the second backward call, clear the stored gradient before that call:
 
 ```python
 x = torch.tensor([1.0], requires_grad=True)

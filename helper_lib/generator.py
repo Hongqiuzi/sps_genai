@@ -1,4 +1,4 @@
-from math import ceil, sqrt
+from math import ceil, isfinite, sqrt
 
 import torch
 from torchvision.transforms.functional import to_pil_image
@@ -61,15 +61,24 @@ def generate_energy_images(model, num_samples=10, seed=None, steps=None, noise_s
     config = getattr(model, "sampling_config", {})
     steps = config.get("inference_steps", 256) if steps is None else steps
     noise_std = config.get("inference_noise_std", 0.005) if noise_std is None else noise_std
-    images = langevin_sample(model, images, steps=steps, noise_std=noise_std, rng=rng)
+    step_size = config.get("inference_step_size", config.get("step_size", 10.0))
+    if type(steps) is not int or steps < 1:
+        raise ValueError("Energy sampling steps must be a positive integer.")
+    if type(noise_std) not in (int, float) or not isfinite(noise_std) or noise_std < 0:
+        raise ValueError("Energy sampling noise must be finite and nonnegative.")
+    if type(step_size) not in (int, float) or not isfinite(step_size) or step_size <= 0:
+        raise ValueError("Energy sampling step size must be finite and positive.")
+    images = langevin_sample(model, images, steps=steps, step_size=step_size, noise_std=noise_std, rng=rng)
     if not torch.isfinite(images).all():
         raise RuntimeError("Energy sampling produced non-finite pixels.")
     grid = make_grid((images + 1) / 2, nrow=ceil(sqrt(num_samples)), padding=2)
     return to_pil_image(grid)
 
 
-def generate_diffusion_images(model, num_samples=10, seed=None, steps=100):
-    if not 1 <= num_samples <= 16 or steps < 1:
+def generate_diffusion_images(model, num_samples=10, seed=None, steps=None):
+    config = getattr(model, "sampling_config", {})
+    steps = config.get("inference_steps", 100) if steps is None else steps
+    if not 1 <= num_samples <= 16 or type(steps) is not int or steps < 1:
         raise ValueError("Invalid sample count or diffusion steps")
     device = model.normalizer_mean.device
     rng = torch.Generator(device=device)
