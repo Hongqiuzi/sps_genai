@@ -18,15 +18,14 @@ BASE_FILES = [
     "tokenizer_config.json", "vocab.json", "merges.txt", "model.safetensors", "LICENSE",
 ]
 PREFIX = "The "
-RESPONSE = re.compile(re.escape(PREFIX) + r"(\S[^\r\n]*?)\.")
 
 
 def qa_prompt(question):
     return f"Human: {question.strip()}\n\nAssistant:"
 
 
-def format_body(text):
-    match = RESPONSE.fullmatch(text.strip())
+def format_body(text, prefix=PREFIX):
+    match = re.fullmatch(re.escape(prefix) + r"(\S[^\r\n]*?)\.", text.strip())
     if match and re.search(r"[A-Za-z0-9]", match[1]):
         return match[1]
     return None

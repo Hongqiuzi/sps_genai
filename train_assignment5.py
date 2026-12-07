@@ -20,7 +20,6 @@ from app.llm_model import (
 
 ROOT = Path(__file__).resolve().parent
 RUN_DIR = ROOT / "runs" / "assignment5"
-SFT_RECORD = RUN_DIR / "sft.json"
 RESULT = ROOT / "assignment5_training_results.json"
 NECTAR_SHA = "9aeb6be0cc610492cdcb8b1b02746fc7a04d83265e80469f8f7bfa61ef332fe4"
 NECTAR_REVISION = "3c6b4c47fa1cc38869f9f32dce1699f7abad8b06"
@@ -115,7 +114,7 @@ def validation_nll(model, tokenizer, rows, batch_size):
     return loss_sum / tokens_seen
 
 
-def train_qa(model, tokenizer, train, validation, args, data):
+def train_qa(model, tokenizer, train, validation, args, data, qa_adapter, sft_record):
     before = validation_nll(model, tokenizer, validation, args.batch_size)
     model = get_peft_model(model, LoraConfig(
         r=8, lora_alpha=16, target_modules=["c_attn", "c_proj"],
@@ -139,28 +138,28 @@ def train_qa(model, tokenizer, train, validation, args, data):
         if i == 1 or i % 10 == 0:
             print(f"SFT update {i}: loss {losses[-1]:.4f}", flush=True)
     after = validation_nll(model, tokenizer, validation, args.batch_size)
-    model.save_pretrained(QA_ADAPTER, safe_serialization=True)
+    model.save_pretrained(qa_adapter, safe_serialization=True)
     adapter_parameters, total_parameters = model.get_nb_trainable_parameters()
     record = {
         "data": data, "updates": len(losses), "epochs": 1, "learning_rate": SFT_LR,
         "batch_size": args.batch_size, "answer_nll_before": before, "answer_nll_after": after,
         "base_parameters": total_parameters - adapter_parameters,
         "trainable_parameters": adapter_parameters,
-        "adapter_sha256": sha256(QA_ADAPTER / "adapter_model.safetensors"),
+        "adapter_sha256": sha256(qa_adapter / "adapter_model.safetensors"),
         "device": model.device.type, "threads": args.threads,
     }
-    write_json(SFT_RECORD, record)
+    write_json(sft_record, record)
     print(f"Module 9 complete: validation NLL {before:.4f} -> {after:.4f}", flush=True)
 
 
-def format_reward(text):
+def format_reward(text, prefix=PREFIX):
     words = text.split()
     matched = 0
-    for observed, expected in zip(words, PREFIX.split()):
+    for observed, expected in zip(words, prefix.split()):
         if observed != expected:
             break
         matched += 1
-    body = format_body(text)
+    body = format_body(text, prefix)
     body_words = re.findall(r"\w+", (body if body is not None else text).casefold())
     trigrams = Counter(zip(body_words, body_words[1:], body_words[2:]))
     repetition = bool(trigrams) and max(trigrams.values()) > 1
@@ -194,24 +193,24 @@ def completions(model, tokenizer, questions, seed=None):
     return result
 
 
-def summarize(texts):
+def summarize(texts, prefix=PREFIX):
     return {
         "n": len(texts),
-        "prefix": sum(t.startswith(PREFIX) for t in texts),
+        "prefix": sum(t.startswith(prefix) for t in texts),
         "ends_with_period": sum(t.endswith(".") for t in texts),
-        "exact_format": sum(format_body(t) is not None for t in texts),
-        "mean_reward": sum(format_reward(t) for t in texts) / len(texts),
+        "exact_format": sum(format_body(t, prefix) is not None for t in texts),
+        "mean_reward": sum(format_reward(t, prefix) for t in texts) / len(texts),
     }
 
 
-def validate_policy(model, tokenizer, questions):
+def validate_policy(model, tokenizer, questions, prefix):
     return {
-        "greedy": summarize(completions(model, tokenizer, questions)),
-        "sampled": summarize(completions(model, tokenizer, questions, seed=17)),
+        "greedy": summarize(completions(model, tokenizer, questions), prefix),
+        "sampled": summarize(completions(model, tokenizer, questions, seed=17), prefix),
     }
 
 
-def train_policy(model, tokenizer, train, validation, steps, rollout_size):
+def train_policy(model, tokenizer, train, validation, steps, rollout_size, prefix, adapter_dir):
     from statistics import mean
 
     model.eval()
@@ -220,7 +219,7 @@ def train_policy(model, tokenizer, train, validation, steps, rollout_size):
     validation_questions = [row[0] for row in validation]
     train_questions = [row[0] for row in train]
     rng = random.Random(SEED + 1)
-    before = validate_policy(model, tokenizer, validation_questions)
+    before = validate_policy(model, tokenizer, validation_questions, prefix)
     baseline = before["sampled"]["mean_reward"]
     print(f"RL validation before: {before}", flush=True)
     best_step, best_metric = None, (-1, -1, float("-inf"))
@@ -230,7 +229,7 @@ def train_policy(model, tokenizer, train, validation, steps, rollout_size):
         texts, prompt_mask, sequences = generate_qa(
             model, tokenizer, questions, MAX_NEW_TOKENS, sample=True,
         )
-        values = torch.tensor([format_reward(text) for text in texts], device=model.device)
+        values = torch.tensor([format_reward(text, prefix) for text in texts], device=model.device)
         optimizer.zero_grad(set_to_none=True)
         log_probs = sampled_log_probs(model, sequences, prompt_mask, tokenizer.eos_token_id)
         # The earlier batches supply a baseline independent of the current sampled tokens.
@@ -244,7 +243,7 @@ def train_policy(model, tokenizer, train, validation, steps, rollout_size):
         if step == 1 or step % 8 == 0:
             print(f"RL update {step}: mean reward {mean(rewards[-8:]):.3f}", flush=True)
         if step % 24 == 0 or step == steps:
-            scores = validate_policy(model, tokenizer, validation_questions)
+            scores = validate_policy(model, tokenizer, validation_questions, prefix)
             print(f"RL validation {step}: {scores}", flush=True)
             history.append({"update": step, "mean_recent_train_reward": mean(rewards[-24:]), **scores})
             criterion = (
@@ -253,14 +252,14 @@ def train_policy(model, tokenizer, train, validation, steps, rollout_size):
             )
             if criterion > best_metric:
                 best_step, best_metric = step, criterion
-                model.save_pretrained(RL_ADAPTER, safe_serialization=True)
+                model.save_pretrained(adapter_dir, safe_serialization=True)
     return before, history, best_step, rewards
 
 
-def final_evaluation(base_dir, test, device):
+def final_evaluation(base_dir, test, device, qa_adapter, rl_adapter, prefix):
     base, tokenizer = load_gpt2(base_dir)
-    model = attach_adapter(base, RL_ADAPTER).to(device).eval()
-    model.load_adapter(QA_ADAPTER, adapter_name="qa", is_trainable=False)
+    model = attach_adapter(base, rl_adapter).to(device).eval()
+    model.load_adapter(qa_adapter, adapter_name="qa", is_trainable=False)
     questions = [row[0] for row in test]
     demo_questions = [question for question, _ in DEMO_QUESTIONS]
     result = {}
@@ -270,11 +269,11 @@ def final_evaluation(base_dir, test, device):
         sampled = [text for seed in (42, 2026) for text in completions(model, tokenizer, questions, seed)]
         demos = completions(model, tokenizer, demo_questions)
         result[stage] = {
-            "greedy": summarize(greedy), "sampled": summarize(sampled),
+            "greedy": summarize(greedy, prefix), "sampled": summarize(sampled, prefix),
             "demo": [{
                 "question": question, "response": text,
-                "keyword_match": re.search(pattern, format_body(text) or text, re.I) is not None,
-                "format_ok": format_body(text) is not None,
+                "keyword_match": re.search(pattern, format_body(text, prefix) or text, re.I) is not None,
+                "format_ok": format_body(text, prefix) is not None,
             } for (question, pattern), text in zip(DEMO_QUESTIONS, demos)],
         }
     return result
@@ -286,6 +285,8 @@ def main():
     parser.add_argument("--base-dir", type=Path, default=BASE_DIR)
     parser.add_argument("--stage", choices=["sft", "rl", "all"], default="all")
     parser.add_argument("--initial-rl-adapter", type=Path)
+    parser.add_argument("--output-dir", type=Path, default=RUN_DIR, help="Where to save new training outputs")
+    parser.add_argument("--opening", choices=[PREFIX.strip(), "The answer is"], default=PREFIX.strip())
     parser.add_argument("--train-count", type=int, default=640)
     parser.add_argument("--holdout-count", type=int, default=40)
     parser.add_argument("--batch-size", type=int, default=8)
@@ -301,11 +302,22 @@ def main():
     if args.initial_rl_adapter and args.stage != "rl":
         parser.error("Use --stage rl to continue a saved policy")
 
+    output = args.output_dir.resolve()
+    models = QA_ADAPTER.parent.resolve()
+    prefix = args.opening + " "
+    qa_adapter = output / QA_ADAPTER.name
+    rl_adapter = output / ("gpt2-rl-start" if prefix != PREFIX else RL_ADAPTER.name)
+    if any(path.resolve().is_relative_to(models) for path in (output, qa_adapter, rl_adapter)):
+        parser.error("Write training outputs outside the submitted models directory")
+    if args.initial_rl_adapter and args.initial_rl_adapter.resolve() == rl_adapter.resolve():
+        parser.error("Choose a separate directory for the new policy")
+    sft_record = output / "sft.json"
+
     torch.set_num_threads(args.threads)
     torch.manual_seed(SEED)
     if sha256(args.nectar) != NECTAR_SHA or sha256(args.base_dir / "model.safetensors") != BASE_SHA256:
         raise ValueError("Use the pinned GPT-2 and Nectar sources listed in the README")
-    RUN_DIR.mkdir(parents=True, exist_ok=True)
+    output.mkdir(parents=True, exist_ok=True)
     base, tokenizer = load_gpt2(args.base_dir)
     train, validation, test, total_rows = read_nectar(
         args.nectar, tokenizer, args.train_count, args.holdout_count,
@@ -317,19 +329,20 @@ def main():
         "split_sha256": hashlib.sha256(json.dumps([train, validation, test]).encode()).hexdigest(),
     }
     if args.stage in ("sft", "all"):
-        train_qa(base.to(args.device), tokenizer, train, validation, args, data)
+        train_qa(base.to(args.device), tokenizer, train, validation, args, data, qa_adapter, sft_record)
         if args.stage == "sft":
             return
         base, tokenizer = load_gpt2(args.base_dir)
-    if SFT_RECORD.is_file():
-        sft = json.loads(SFT_RECORD.read_text(encoding="utf-8"))
+    if qa_adapter.exists():
+        sft = json.loads(sft_record.read_text(encoding="utf-8"))
     else:
+        qa_adapter = QA_ADAPTER
         sft = json.loads(RESULT.read_text(encoding="utf-8"))["sft"]
-    parent_sha = sha256(QA_ADAPTER / "adapter_model.safetensors")
+    parent_sha = sha256(qa_adapter / "adapter_model.safetensors")
     if sft["adapter_sha256"] != parent_sha or sft["data"] != data:
         raise ValueError("The RL stage must use the checkpoint and split recorded by the QA stage")
 
-    initial = args.initial_rl_adapter or QA_ADAPTER
+    initial = args.initial_rl_adapter or qa_adapter
     starting_policy = None
     if args.initial_rl_adapter:
         starting_policy = json.loads((initial / "provenance.json").read_text(encoding="utf-8"))
@@ -339,25 +352,32 @@ def main():
     torch.manual_seed(SEED + 1)
     policy = attach_adapter(base, initial, trainable=True).to(args.device)
     before, history, best_step, rewards = train_policy(
-        policy, tokenizer, train, validation, args.rl_steps, args.rollout_size,
+        policy, tokenizer, train, validation, args.rl_steps, args.rollout_size, prefix, rl_adapter,
     )
     del policy, base
-    evaluation = final_evaluation(args.base_dir, test, args.device)
+    adapter_sha = sha256(rl_adapter / "adapter_model.safetensors")
+    write_json(rl_adapter / "provenance.json", {
+        "format": prefix + "<body>.", "updates": args.rl_steps, "selected_update": best_step,
+        "qa_sha256": parent_sha, "adapter_sha256": adapter_sha,
+        "validation_at_selection": next(row for row in history if row["update"] == best_step),
+        "last_validation": history[-1],
+    })
+    evaluation = final_evaluation(args.base_dir, test, args.device, qa_adapter, rl_adapter, prefix)
     record = {
         "base_model": BASE_ID, "base_revision": BASE_REVISION, "base_sha256": BASE_SHA256,
-        "format": PREFIX + "<body>.",
+        "format": prefix + "<body>.",
         "max_new_tokens": MAX_NEW_TOKENS, "sft": sft,
         "rl": {
             "algorithm": "REINFORCE", "updates": args.rl_steps, "rollout_size": args.rollout_size,
             "selected_update": best_step, "learning_rate": RL_LR, "device": args.device,
             "threads": args.threads,
-            "parent_adapter_sha256": parent_sha, "adapter_sha256": sha256(RL_ADAPTER / "adapter_model.safetensors"),
+            "parent_adapter_sha256": parent_sha, "adapter_sha256": adapter_sha,
             "starting_policy": starting_policy, "validation_before_whole_reply": before,
             "validation_history": history, "train_rewards": rewards,
         },
         "test": evaluation,
     }
-    write_json(RESULT, record)
+    write_json(output / f"{rl_adapter.name}-results.json", record)
     print("Held-out greedy:", {stage: scores["greedy"] for stage, scores in evaluation.items()}, flush=True)
     print("Held-out sampled:", {stage: scores["sampled"] for stage, scores in evaluation.items()}, flush=True)
 

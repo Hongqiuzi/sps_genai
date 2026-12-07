@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import re
 import urllib.error
 import urllib.request
 
@@ -26,25 +27,84 @@ def http_post(base, payload):
 def test_generation(post, record):
     prefix, _, ending = record["format"].partition("<body>")
     assert prefix and ending == "."
-    demos = [demo for demo in record["test"]["rl"]["demo"] if demo["format_ok"]]
-    assert len(demos) >= 2, "Two saved demonstrations must satisfy the target format"
-    for demo in demos[:2]:
+    demos = record["test"]["rl"]["demo"]
+    assert len(demos) == 8
+    for i, demo in enumerate(demos):
         payload = {"start_word": demo["question"], "length": record["max_new_tokens"]}
         status, result = post(payload)
         assert status == 200, result
         text = result["generated_text"]
-        assert text.startswith(prefix) and text.endswith(ending) and "\n" not in text, result
-        assert result["format_ok"] is True
-        assert post(payload) == (status, result)
+        body = text[len(prefix):-len(ending)]
+        matches = (
+            text.startswith(prefix) and text.endswith(ending)
+            and re.fullmatch(r"\S[^\r\n]*", body) is not None
+            and re.search(r"[A-Za-z0-9]", body) is not None
+        )
+        assert result["format_ok"] is matches, result
+        assert matches == demo["format_ok"], (demo["question"], result)
+        if i == 0:
+            assert post(payload) == (status, result)
         print(json.dumps({"question": demo["question"], **result}))
+    status, result = post({"start_word": demos[0]["question"], "length": 1})
+    assert status == 200 and result["format_ok"] is False, result
     for invalid in ({"start_word": "  "}, {"start_word": "Question?", "length": 0},
                     {"start_word": "Question?", "length": 65}):
         assert post(invalid)[0] == 422
 
 
+def recheck_holdout(nectar, record):
+    import torch
+
+    from app.llm_model import BASE_DIR, QA_ADAPTER, RL_ADAPTER, attach_adapter, format_body, generate_qa, load_gpt2
+    from train_assignment5 import batches, read_nectar, sha256, summarize
+
+    torch.set_num_threads(4)
+    data = record["sft"]["data"]
+    assert sha256(nectar) == data["sha256"]
+    assert sha256(BASE_DIR / "model.safetensors") == record["base_sha256"]
+    base, tokenizer = load_gpt2()
+    train, validation, test, _ = read_nectar(nectar, tokenizer, data["train"], data["test"])
+    assert hashlib.sha256(json.dumps([train, validation, test]).encode()).hexdigest() == data["split_sha256"]
+    bigger_train, bigger_val, bigger_test, _ = read_nectar(nectar, tokenizer, data["train"], data["test"] + 20)
+    previous = train + validation + test
+    extended = bigger_train + bigger_val + bigger_test
+    assert extended[:len(previous)] == previous
+    fresh = extended[len(previous):]
+    assert len(fresh) == 40
+
+    model = attach_adapter(base, RL_ADAPTER).eval()
+    model.load_adapter(QA_ADAPTER, adapter_name="qa", is_trainable=False)
+    result = {
+        "split_sha256": data["split_sha256"],
+        "extra_prompts_sha256": hashlib.sha256(json.dumps(fresh).encode()).hexdigest(),
+        "checkpoints": {stage: record[stage]["adapter_sha256"] for stage in ("sft", "rl")},
+        "recheck": {},
+    }
+    for stage, adapter in (("sft", "qa"), ("rl", "default")):
+        model.set_adapter(adapter)
+        result["recheck"][stage] = {}
+        for name, rows, cap in (("original_32", test, 32), ("original_64", test, 64), ("fresh_32", fresh, 32)):
+            texts, eos = [], 0
+            for batch in batches([row[0] for row in rows], 8):
+                replies, mask, sequence = generate_qa(model, tokenizer, batch, cap)
+                eos += int(sequence[:, mask.shape[1]:].eq(tokenizer.eos_token_id).any(dim=1).sum())
+                texts.extend(replies)
+            repeat = 0
+            for text in texts:
+                words = re.findall(r"\w+", (format_body(text) or text).casefold())
+                trigrams = list(zip(words, words[1:], words[2:]))
+                repeat += len(trigrams) > len(set(trigrams))
+            result["recheck"][stage][name] = {
+                **summarize(texts), "eos": eos, "repeated_trigram": repeat, "distinct_replies": len(set(texts)),
+            }
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--url")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--url")
+    mode.add_argument("--recheck-nectar", type=Path)
     parser.add_argument("--empty-url")
     args = parser.parse_args()
 
@@ -61,6 +121,10 @@ def main():
             assert hashlib.file_digest(file, "sha256").hexdigest() == start["adapter_sha256"]
         assert start["qa_sha256"] == record["sft"]["adapter_sha256"]
     assert 0 < record["rl"]["selected_update"] <= record["rl"]["updates"]
+
+    if args.recheck_nectar:
+        print(json.dumps(recheck_holdout(args.recheck_nectar, record), indent=2))
+        return
 
     if args.url:
         test_generation(lambda payload: http_post(args.url, payload), record)

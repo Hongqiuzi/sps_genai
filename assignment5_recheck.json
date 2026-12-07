@@ -1,0 +1,74 @@
+{
+  "split_sha256": "1ba6951c229e44ed030defb8b54c6af244db52d1bb9ef98c257f6a090ce48c72",
+  "extra_prompts_sha256": "31f3ea5ae365188b51963c1bbb068c5488b3b50e0a5c21912c19cd4346a9e3e7",
+  "checkpoints": {
+    "sft": "d2e033dddc29956d16fa3873e42834653e76e346574a5f1721a0ad63e6521b1e",
+    "rl": "7f906f7bf95d8953cf9bb94c1e0eeca52b68292c631b440db50d6b639d0d5f74"
+  },
+  "recheck": {
+    "sft": {
+      "original_32": {
+        "n": 40,
+        "prefix": 6,
+        "ends_with_period": 15,
+        "exact_format": 2,
+        "mean_reward": -0.003749999999999995,
+        "eos": 22,
+        "repeated_trigram": 15,
+        "distinct_replies": 40
+      },
+      "original_64": {
+        "n": 40,
+        "prefix": 6,
+        "ends_with_period": 27,
+        "exact_format": 4,
+        "mean_reward": 0.125,
+        "eos": 36,
+        "repeated_trigram": 18,
+        "distinct_replies": 40
+      },
+      "fresh_32": {
+        "n": 40,
+        "prefix": 8,
+        "ends_with_period": 20,
+        "exact_format": 5,
+        "mean_reward": 0.045000000000000005,
+        "eos": 24,
+        "repeated_trigram": 22,
+        "distinct_replies": 39
+      }
+    },
+    "rl": {
+      "original_32": {
+        "n": 40,
+        "prefix": 40,
+        "ends_with_period": 38,
+        "exact_format": 38,
+        "mean_reward": 2.0612500000000002,
+        "eos": 40,
+        "repeated_trigram": 5,
+        "distinct_replies": 38
+      },
+      "original_64": {
+        "n": 40,
+        "prefix": 40,
+        "ends_with_period": 38,
+        "exact_format": 38,
+        "mean_reward": 2.0612500000000002,
+        "eos": 40,
+        "repeated_trigram": 5,
+        "distinct_replies": 38
+      },
+      "fresh_32": {
+        "n": 40,
+        "prefix": 40,
+        "ends_with_period": 38,
+        "exact_format": 38,
+        "mean_reward": 2.08,
+        "eos": 39,
+        "repeated_trigram": 4,
+        "distinct_replies": 39
+      }
+    }
+  }
+}

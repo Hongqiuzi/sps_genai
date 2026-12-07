@@ -144,11 +144,11 @@ Checks cover shapes, backward passes, input-gradient direction, unchanged weight
 Class sources: [Practical 1](https://courseworks2.columbia.edu/courses/253746/files/28042565?wrap=1), [Practical 2](https://courseworks2.columbia.edu/courses/253746/files/28042604?wrap=1), [Practical 3](https://courseworks2.columbia.edu/courses/253746/files/28915258?wrap=1), and [helper-library activity](https://courseworks2.columbia.edu/courses/253746/files/28042563?wrap=1). Assignment 4 specifies CIFAR-10 for both models, overriding the datasets used in the practicals.
 ## Assignment 5: From Generation to Reasoning
 
-This assignment adds GPT-2 question answering to the FastAPI service. The Module 9 checkpoint was rebuilt using the small `openai-community/gpt2` model and Nectar, as specified in the activity. The QA run trains rank-8 LoRA adapters on the attention and projection layers. It uses the best-ranked Nectar answer and computes cross-entropy on the answer tokens and EOS.
+I rebuilt my Module 9 QA checkpoint with GPT-2 small and Nectar. I used the top-ranked answer for each training question and trained rank-8 LoRA adapters on the answer tokens. The prompt and padding do not contribute to the supervised loss.
 
-The Module 11 policy gradient loop starts from that QA adapter and samples whole completions. An initial run tried the opening “The answer is” and learned the shorter opening and final period more reliably. I continued its selected checkpoint with a fresh AdamW optimizer and the target **The &lt;body&gt;.** The final reward gives 0.35 for starting with the word "The", 0.4 for ending a single line with a period, and 1.5 for the full format. A repeated trigram loses 0.75. Each completion's reward minus a moving baseline weights the sum of its sampled token log probabilities, including its first EOS when present. The policy gradient updates the adapter.
+I used the Module 11 policy gradient loop to reward the format of complete replies. The final target is one line in the form **The &lt;body&gt;.** I give 0.35 for the opening word, 0.4 for the final period on a single line, and 1.5 for the full format. I subtract 0.75 for a repeated three-word sequence. REINFORCE weights the log probabilities of the generated tokens by the reply's reward minus the running baseline.
 
-`assignment5_training_results.json` records both adapter hashes, the dataset split, validation scores and held-out comparisons. Exact format measures compliance with the chosen template. The short factual prompts in the record show how the answer content can still vary.
+`assignment5_training_results.json` has the weight hashes, split, and scores. On the original 40 test questions, greedy format passes went from 2 to 38. The two sampled runs went from 0/80 to 70/80. Both checkpoints matched the expected keyword on 1 of the 8 short fact questions.
 
 ### Run the API
 
@@ -173,14 +173,38 @@ curl -sS -X POST http://localhost:8000/generate_with_llm \
 python check_assignment5.py --url http://localhost:8000
 ```
 
-### Reproduce the final training stage
+The check calls all eight fixed prompts and verifies that a one-token reply is marked as incomplete.
 
-Use the [pinned GPT-2 model](https://huggingface.co/openai-community/gpt2/tree/607a30d783dfa663caf39e06633721c8d4cfcd7e) and the [pinned Nectar parquet](https://huggingface.co/datasets/berkeley-nest/Nectar/blob/3c6b4c47fa1cc38869f9f32dce1699f7abad8b06/data/rlaif.parquet). Save the parquet as `rlaif.parquet` for the command below. Training verifies the hashes and selects distinct, short single-turn questions from the source. The validation and test questions are separated before any updates. Reinforcement learning uses the training questions and the format reward.
+### Rerun the final training stage
+
+Save the [pinned Nectar parquet](https://huggingface.co/datasets/berkeley-nest/Nectar/blob/3c6b4c47fa1cc38869f9f32dce1699f7abad8b06/data/rlaif.parquet) as `rlaif.parquet`. The model download command fetches the pinned GPT-2 base. The training script checks both hashes and reconstructs the 640 training, 40 validation, and 40 test questions. New weights and results are written under the chosen output directory.
 
 ```sh
 uv sync --locked --extra training
 uv run --no-sync python -m app.llm_model
-uv run --no-sync python train_assignment5.py --nectar rlaif.parquet --stage rl --initial-rl-adapter models/gpt2-rl-start --rl-steps 12 --threads 4
+uv run --no-sync python train_assignment5.py --nectar rlaif.parquet --stage rl \
+  --initial-rl-adapter models/gpt2-rl-start --rl-steps 12 --threads 4 \
+  --output-dir runs/assignment5/replay
 ```
 
-The starting adapter records its QA parent and the selected update of the initial RL run in `provenance.json`. To train a fresh Module 9 QA adapter independently, run `uv run --no-sync python train_assignment5.py --nectar rlaif.parquet --stage sft --threads 6`.
+### Rebuild all three stages
+
+The first RL run used the longer opening `The answer is`. The script saves the best validation checkpoint from that run in `gpt2-rl-start` and records its SHA-256 and QA parent. The last command continues it with the shorter opening.
+
+```sh
+uv run --no-sync python train_assignment5.py --nectar rlaif.parquet --stage sft \
+  --threads 6 --output-dir runs/assignment5/rebuild
+uv run --no-sync python train_assignment5.py --nectar rlaif.parquet --stage rl \
+  --opening "The answer is" --rl-steps 96 --threads 6 --output-dir runs/assignment5/rebuild
+uv run --no-sync python train_assignment5.py --nectar rlaif.parquet --stage rl \
+  --initial-rl-adapter runs/assignment5/rebuild/gpt2-rl-start --rl-steps 12 --threads 4 \
+  --output-dir runs/assignment5/rebuild
+```
+
+### Check the saved models on more questions
+
+The original test questions are checked at 32 and 64 tokens. The extra set contains the next 40 eligible questions after the original split, with the same deduplication. Both models use greedy decoding. The recorded counts are in `assignment5_recheck.json`.
+
+```sh
+uv run --no-sync python check_assignment5.py --recheck-nectar rlaif.parquet
+```
