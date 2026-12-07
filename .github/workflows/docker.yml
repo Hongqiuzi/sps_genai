@@ -17,6 +17,9 @@ on:
       - train_assignment4.py
       - recover_assignment4.py
       - check_assignment4.py
+      - train_assignment5.py
+      - check_assignment5.py
+      - assignment5_training_results.json
       - .github/workflows/docker.yml
   workflow_dispatch:
 
@@ -130,6 +133,8 @@ jobs:
                   raise AssertionError("Missing weights must not be replaced by random weights")
           print("All Docker API checks passed")
           PY
+      - name: Check GPT-2 generation
+        run: python check_assignment5.py --url http://localhost:8000 --empty-url http://localhost:8001
       - name: Show container logs on failure
         if: failure()
         run: docker logs sps-genai || true

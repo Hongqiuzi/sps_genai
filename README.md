@@ -1,6 +1,8 @@
-# APANPS 5560 - Assignments 1-4
+# APANPS 5560 - Assignments 1-5
 
-I extended the class FastAPI project with word embeddings, a CIFAR-10 classifier, an MNIST GAN, and CIFAR-10 energy-based and diffusion generators.
+I extended the class FastAPI project with word embeddings, a CIFAR-10 classifier, an MNIST GAN, CIFAR-10 image generators, and GPT-2 question answering.
+
+See [Assignment 5](#assignment-5-from-generation-to-reasoning) for the GPT-2 endpoint and training commands.
 
 ## Run locally
 
@@ -140,3 +142,45 @@ Both endpoints return PNG grids with 1-16 images; seed is optional (0 to 2^63-1)
 Checks cover shapes, backward passes, input-gradient direction, unchanged weights during sampling, checkpoint reloads, PNG dimensions, seeds and error responses. The GitHub workflow separately builds Docker and queries old and new routes over HTTP. Passing code checks is distinct from reviewing generated images.
 
 Class sources: [Practical 1](https://courseworks2.columbia.edu/courses/253746/files/28042565?wrap=1), [Practical 2](https://courseworks2.columbia.edu/courses/253746/files/28042604?wrap=1), [Practical 3](https://courseworks2.columbia.edu/courses/253746/files/28915258?wrap=1), and [helper-library activity](https://courseworks2.columbia.edu/courses/253746/files/28042563?wrap=1). Assignment 4 specifies CIFAR-10 for both models, overriding the datasets used in the practicals.
+## Assignment 5: From Generation to Reasoning
+
+This assignment adds GPT-2 question answering to the FastAPI service. The Module 9 checkpoint was rebuilt using the small `openai-community/gpt2` model and Nectar, as specified in the activity. The QA run trains rank-8 LoRA adapters on the attention and projection layers. It uses the best-ranked Nectar answer and computes cross-entropy on the answer tokens and EOS.
+
+The Module 11 policy gradient loop starts from that QA adapter and samples whole completions. An initial run tried the opening “The answer is” and learned the shorter opening and final period more reliably. I continued its selected checkpoint with a fresh AdamW optimizer and the target **The &lt;body&gt;.** The final reward gives 0.35 for starting with the word "The", 0.4 for ending a single line with a period, and 1.5 for the full format. A repeated trigram loses 0.75. Each completion's reward minus a moving baseline weights the sum of its sampled token log probabilities, including its first EOS when present. The policy gradient updates the adapter.
+
+`assignment5_training_results.json` records both adapter hashes, the dataset split, validation scores and held-out comparisons. Exact format measures compliance with the chosen template. The short factual prompts in the record show how the answer content can still vary.
+
+### Run the API
+
+Build and start the container with these commands.
+
+```sh
+docker build -t sps-genai .
+docker run --rm -p 8000:80 sps-genai
+```
+
+The build downloads the fixed public GPT-2 base revision. Inference uses the submitted RL adapter and the local base inside the image. The QA and starting RL adapters are included for reproducing the evaluation and the final training stage.
+
+```sh
+curl -sS -X POST http://localhost:8000/generate_with_llm \
+  -H 'Content-Type: application/json' \
+  -d '{"start_word":"What is the capital of France?","length":32}'
+```
+
+`start_word` is the complete question, using the field name from the Module 9 API. `length` is an optional token cap from 1 to 64 and defaults to 32. The endpoint returns the decoded completion in `generated_text` and a separate `format_ok` flag. Very short token caps may cut off a response.
+
+```sh
+python check_assignment5.py --url http://localhost:8000
+```
+
+### Reproduce the final training stage
+
+Use the [pinned GPT-2 model](https://huggingface.co/openai-community/gpt2/tree/607a30d783dfa663caf39e06633721c8d4cfcd7e) and the [pinned Nectar parquet](https://huggingface.co/datasets/berkeley-nest/Nectar/blob/3c6b4c47fa1cc38869f9f32dce1699f7abad8b06/data/rlaif.parquet). Save the parquet as `rlaif.parquet` for the command below. Training verifies the hashes and selects distinct, short single-turn questions from the source. The validation and test questions are separated before any updates. Reinforcement learning uses the training questions and the format reward.
+
+```sh
+uv sync --locked --extra training
+uv run --no-sync python -m app.llm_model
+uv run --no-sync python train_assignment5.py --nectar rlaif.parquet --stage rl --initial-rl-adapter models/gpt2-rl-start --rl-steps 12 --threads 4
+```
+
+The starting adapter records its QA parent and the selected update of the initial RL run in `provenance.json`. To train a fresh Module 9 QA adapter independently, run `uv run --no-sync python train_assignment5.py --nectar rlaif.parquet --stage sft --threads 6`.

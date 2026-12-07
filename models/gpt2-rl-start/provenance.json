@@ -1,0 +1,43 @@
+{
+  "format": "The answer is <body>.",
+  "updates": 96,
+  "selected_update": 48,
+  "adapter_sha256": "17e3ab4d2b8e06fc1436903559606d4b5d190ac8fc85e788110f5511d0204c57",
+  "qa_sha256": "d2e033dddc29956d16fa3873e42834653e76e346574a5f1721a0ad63e6521b1e",
+  "validation_at_selection": {
+    "update": 48,
+    "mean_recent_train_reward": 0.4476562651495139,
+    "greedy": {
+      "n": 40,
+      "prefix": 0,
+      "ends_with_period": 40,
+      "exact_format": 0,
+      "mean_reward": 0.69375
+    },
+    "sampled": {
+      "n": 40,
+      "prefix": 1,
+      "ends_with_period": 38,
+      "exact_format": 1,
+      "mean_reward": 0.68875
+    }
+  },
+  "last_validation": {
+    "update": 96,
+    "mean_recent_train_reward": 0.7346354176600774,
+    "greedy": {
+      "n": 40,
+      "prefix": 0,
+      "ends_with_period": 40,
+      "exact_format": 0,
+      "mean_reward": 0.73125
+    },
+    "sampled": {
+      "n": 40,
+      "prefix": 0,
+      "ends_with_period": 40,
+      "exact_format": 0,
+      "mean_reward": 0.75
+    }
+  }
+}

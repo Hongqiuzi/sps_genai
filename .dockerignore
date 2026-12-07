@@ -10,3 +10,5 @@ data
 training_run.log
 runs
 assignment4_training.log
+models/gpt2-base
+models/gpt2-rl-start

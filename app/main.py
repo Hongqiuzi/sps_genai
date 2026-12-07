@@ -6,10 +6,12 @@ from fastapi import FastAPI, File, HTTPException, Query, UploadFile
 from fastapi.responses import Response
 from PIL import Image, UnidentifiedImageError
 from pydantic import BaseModel, Field
+from safetensors import SafetensorError
 import torch
 
 from app.bigram_model import BigramModel
 from app.cnn_model import CLASSES, image_transform, load_classifier
+from app.llm_model import format_body, generate_qa, load_reasoning_model
 from helper_lib.generator import generate_samples, generate_energy_images, generate_diffusion_images
 from helper_lib.model import load_generator, load_energy, load_diffusion
 
@@ -28,6 +30,11 @@ bigram_model = BigramModel(corpus)
 class TextGenerationRequest(BaseModel):
     start_word: str = Field(min_length=1)
     length: int = Field(ge=1, le=100)
+
+
+class LLMRequest(BaseModel):
+    start_word: str = Field(min_length=1, max_length=1000, description="The question to answer")
+    length: int = Field(default=32, ge=1, le=64, description="Maximum new tokens")
 
 
 @lru_cache(maxsize=1)
@@ -50,6 +57,21 @@ def generate_text(request: TextGenerationRequest):
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     return {"generated_text": generated_text}
+
+
+@app.post("/generate_with_llm")
+def generate_with_llm(request: LLMRequest):
+    if not request.start_word.strip():
+        raise HTTPException(status_code=422, detail="Enter a nonempty question.")
+    try:
+        model, tokenizer = load_reasoning_model()
+    except (OSError, RuntimeError, ValueError, SafetensorError) as exc:
+        raise HTTPException(status_code=503, detail="The trained GPT-2 weights are unavailable.") from exc
+    try:
+        texts, _, _ = generate_qa(model, tokenizer, [request.start_word], request.length)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {"generated_text": texts[0], "format_ok": format_body(texts[0]) is not None}
 
 
 @app.get("/embedding")

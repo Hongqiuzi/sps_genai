@@ -1,0 +1,269 @@
+{
+  "base_model": "openai-community/gpt2",
+  "base_revision": "607a30d783dfa663caf39e06633721c8d4cfcd7e",
+  "base_sha256": "248dfc3911869ec493c76e65bf2fcf7f615828b0254c12b473182f0f81d3a707",
+  "format": "The <body>.",
+  "max_new_tokens": 32,
+  "sft": {
+    "data": {
+      "dataset": "berkeley-nest/Nectar",
+      "revision": "3c6b4c47fa1cc38869f9f32dce1699f7abad8b06",
+      "sha256": "9aeb6be0cc610492cdcb8b1b02746fc7a04d83265e80469f8f7bfa61ef332fe4",
+      "source_rows": 182954,
+      "train": 640,
+      "validation": 40,
+      "test": 40,
+      "split_seed": 42,
+      "split_sha256": "1ba6951c229e44ed030defb8b54c6af244db52d1bb9ef98c257f6a090ce48c72"
+    },
+    "updates": 80,
+    "epochs": 1,
+    "learning_rate": 0.0003,
+    "batch_size": 8,
+    "answer_nll_before": 3.070644057754374,
+    "answer_nll_after": 2.4313286869439357,
+    "base_parameters": 124439808,
+    "trainable_parameters": 811008,
+    "adapter_sha256": "d2e033dddc29956d16fa3873e42834653e76e346574a5f1721a0ad63e6521b1e",
+    "device": "cpu",
+    "threads": 6
+  },
+  "rl": {
+    "algorithm": "REINFORCE",
+    "updates": 12,
+    "rollout_size": 8,
+    "selected_update": 12,
+    "learning_rate": 0.0002,
+    "device": "cpu",
+    "parent_adapter_sha256": "d2e033dddc29956d16fa3873e42834653e76e346574a5f1721a0ad63e6521b1e",
+    "adapter_sha256": "7f906f7bf95d8953cf9bb94c1e0eeca52b68292c631b440db50d6b639d0d5f74",
+    "validation_before_whole_reply": {
+      "greedy": {
+        "n": 40,
+        "prefix": 40,
+        "ends_with_period": 40,
+        "exact_format": 40,
+        "mean_reward": 2.19375
+      },
+      "sampled": {
+        "n": 40,
+        "prefix": 29,
+        "ends_with_period": 38,
+        "exact_format": 27,
+        "mean_reward": 1.6462499999999998
+      }
+    },
+    "validation_history": [
+      {
+        "update": 12,
+        "mean_recent_train_reward": 1.9333333174387615,
+        "greedy": {
+          "n": 40,
+          "prefix": 40,
+          "ends_with_period": 39,
+          "exact_format": 39,
+          "mean_reward": 2.165
+        },
+        "sampled": {
+          "n": 40,
+          "prefix": 40,
+          "ends_with_period": 39,
+          "exact_format": 39,
+          "mean_reward": 2.2024999999999997
+        }
+      }
+    ],
+    "train_rewards": [
+      1.3250000476837158,
+      2.018749952316284,
+      2.25,
+      1.9249999523162842,
+      1.7874999046325684,
+      1.96875,
+      2.25,
+      2.018749952316284,
+      1.2312500476837158,
+      2.15625,
+      2.018749952316284,
+      2.25
+    ],
+    "starting_policy": {
+      "format": "The answer is <body>.",
+      "updates": 96,
+      "selected_update": 48,
+      "adapter_sha256": "17e3ab4d2b8e06fc1436903559606d4b5d190ac8fc85e788110f5511d0204c57",
+      "qa_sha256": "d2e033dddc29956d16fa3873e42834653e76e346574a5f1721a0ad63e6521b1e",
+      "validation_at_selection": {
+        "update": 48,
+        "mean_recent_train_reward": 0.4476562651495139,
+        "greedy": {
+          "n": 40,
+          "prefix": 0,
+          "ends_with_period": 40,
+          "exact_format": 0,
+          "mean_reward": 0.69375
+        },
+        "sampled": {
+          "n": 40,
+          "prefix": 1,
+          "ends_with_period": 38,
+          "exact_format": 1,
+          "mean_reward": 0.68875
+        }
+      },
+      "last_validation": {
+        "update": 96,
+        "mean_recent_train_reward": 0.7346354176600774,
+        "greedy": {
+          "n": 40,
+          "prefix": 0,
+          "ends_with_period": 40,
+          "exact_format": 0,
+          "mean_reward": 0.73125
+        },
+        "sampled": {
+          "n": 40,
+          "prefix": 0,
+          "ends_with_period": 40,
+          "exact_format": 0,
+          "mean_reward": 0.75
+        }
+      }
+    },
+    "threads": 4
+  },
+  "test": {
+    "sft": {
+      "greedy": {
+        "n": 40,
+        "prefix": 6,
+        "ends_with_period": 15,
+        "exact_format": 2,
+        "mean_reward": -0.003749999999999995
+      },
+      "sampled": {
+        "n": 80,
+        "prefix": 3,
+        "ends_with_period": 11,
+        "exact_format": 0,
+        "mean_reward": 0.03937500000000001
+      },
+      "demo": [
+        {
+          "question": "What is the capital of France?",
+          "response": "The capital of France is Paris. It is located in the city of Paris, which is located in the center of the French Empire. The capital of France is",
+          "keyword_match": true,
+          "format_ok": false
+        },
+        {
+          "question": "How many minutes are in an hour?",
+          "response": "I'd say around 30 minutes.",
+          "keyword_match": false,
+          "format_ok": false
+        },
+        {
+          "question": "What is the largest planet in our solar system?",
+          "response": "The largest planet in our solar system is the Sun. It is located in the constellation of Pisces, which is located in the constellation of Pisces. The",
+          "keyword_match": false,
+          "format_ok": false
+        },
+        {
+          "question": "How many sides does a triangle have?",
+          "response": "Triangle is a term used to describe a triangle with a single point. It is a triangle with a single point.",
+          "keyword_match": false,
+          "format_ok": false
+        },
+        {
+          "question": "Which animal is known for its black and white stripes?",
+          "response": "The animal known as the \"Black and White\" is known for its black and white stripes. The animal known as the \"Black and White\" is known for",
+          "keyword_match": false,
+          "format_ok": false
+        },
+        {
+          "question": "What gas do humans breathe in to survive?",
+          "response": "Humans breathe in gas, which is a gas that is produced by the body's own internal organs. Humans are also known to breathe in carbon dioxide, which is",
+          "keyword_match": false,
+          "format_ok": false
+        },
+        {
+          "question": "What do we call water when it freezes?",
+          "response": "Water is a liquid that freezes when it is cold. It is a liquid that is not water, but rather a liquid that is not water. It is a",
+          "keyword_match": false,
+          "format_ok": false
+        },
+        {
+          "question": "Who wrote the play Romeo and Juliet?",
+          "response": "Romeo and Juliet is a play by Juliet, a play by Juliet, and a play by Juliet. Juliet is a playwright and playwright who has written plays",
+          "keyword_match": false,
+          "format_ok": false
+        }
+      ]
+    },
+    "rl": {
+      "greedy": {
+        "n": 40,
+        "prefix": 40,
+        "ends_with_period": 38,
+        "exact_format": 38,
+        "mean_reward": 2.0612500000000002
+      },
+      "sampled": {
+        "n": 80,
+        "prefix": 77,
+        "ends_with_period": 72,
+        "exact_format": 70,
+        "mean_reward": 2.0
+      },
+      "demo": [
+        {
+          "question": "What is the capital of France?",
+          "response": "The French capital is Paris.",
+          "keyword_match": true,
+          "format_ok": true
+        },
+        {
+          "question": "How many minutes are in an hour?",
+          "response": "The time is currently set to 5:30 p.m.",
+          "keyword_match": false,
+          "format_ok": true
+        },
+        {
+          "question": "What is the largest planet in our solar system?",
+          "response": "The planet is located in the constellation of the constellation of the Great Red Spot.",
+          "keyword_match": false,
+          "format_ok": true
+        },
+        {
+          "question": "How many sides does a triangle have?",
+          "response": "The number of sides is the number of points in the triangle.",
+          "keyword_match": false,
+          "format_ok": true
+        },
+        {
+          "question": "Which animal is known for its black and white stripes?",
+          "response": "The animal's color is determined by the animal's body type.",
+          "keyword_match": false,
+          "format_ok": true
+        },
+        {
+          "question": "What gas do humans breathe in to survive?",
+          "response": "The gas is a gas that is produced by the human body.",
+          "keyword_match": false,
+          "format_ok": true
+        },
+        {
+          "question": "What do we call water when it freezes?",
+          "response": "The water in the water is the same as the water in the air.",
+          "keyword_match": false,
+          "format_ok": true
+        },
+        {
+          "question": "Who wrote the play Romeo and Juliet?",
+          "response": "The play was written by the playwright, Juliette.",
+          "keyword_match": false,
+          "format_ok": true
+        }
+      ]
+    }
+  }
+}

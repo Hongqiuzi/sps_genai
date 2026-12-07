@@ -11,6 +11,7 @@ RUN uv sync --frozen --no-dev
 
 COPY app ./app
 COPY helper_lib ./helper_lib
+RUN HF_HUB_DISABLE_XET=1 HF_HUB_DOWNLOAD_TIMEOUT=90 uv run --no-sync python -m app.llm_model
 COPY models ./models
 EXPOSE 80
 CMD ["uv", "run", "--no-sync", "fastapi", "run", "app/main.py", "--host", "0.0.0.0", "--port", "80"]
